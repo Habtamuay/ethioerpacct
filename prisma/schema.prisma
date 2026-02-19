@@ -1,0 +1,180 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+/////////////////////////////////////////////////////
+// ENUMS
+/////////////////////////////////////////////////////
+
+enum UserRole {
+  ADMIN
+  USER
+  MANAGER
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+/////////////////////////////////////////////////////
+// USER
+/////////////////////////////////////////////////////
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String?
+  email     String   @unique
+  password  String
+  role      UserRole @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Back-relations
+  accounts       Account[]
+  journalEntries JournalEntry[]
+}
+
+/////////////////////////////////////////////////////
+// ACCOUNT (Chart of Accounts)
+/////////////////////////////////////////////////////
+
+model Account {
+  id          String      @id @default(uuid())
+  code        String      @unique
+  name        String
+  type        AccountType
+  description String?
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+
+  journalLines  JournalLine[]
+  ledgerEntries Ledger[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("accounts")
+}
+
+/////////////////////////////////////////////////////
+// JOURNAL ENTRY (Header)
+/////////////////////////////////////////////////////
+
+model JournalEntry {
+  id          String   @id @default(uuid())
+  entryNumber String   @unique
+  reference   String?
+  description String?
+  date        DateTime
+  posted      Boolean  @default(false)
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+
+  lines         JournalLine[]
+  ledgerEntries Ledger[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("journal_entries")
+}
+
+/////////////////////////////////////////////////////
+// JOURNAL LINE (Debit / Credit)
+/////////////////////////////////////////////////////
+
+model JournalLine {
+  id String @id @default(uuid())
+
+  journalEntryId String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id])
+
+  debit  Float @default(0)
+  credit Float @default(0)
+
+  description String?
+
+  ledgerEntry Ledger?
+
+  createdAt DateTime @default(now())
+
+  @@map("journal_lines")
+}
+
+/////////////////////////////////////////////////////
+// LEDGER (Posted Entries)
+/////////////////////////////////////////////////////
+
+model Ledger {
+  id             String   @id @default(uuid())
+  journalEntryId String
+  journalLineId  String?  @unique // ADD @unique HERE
+  accountId      String
+  date           DateTime
+  description    String?
+  debit          Float    @default(0)
+  credit         Float    @default(0)
+  balance        Float?
+  postedAt       DateTime @default(now())
+
+  // Relations
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id])
+  journalLine  JournalLine? @relation(fields: [journalLineId], references: [id])
+  account      Account      @relation(fields: [accountId], references: [id])
+
+  @@index([accountId])
+  @@index([date])
+  @@index([journalEntryId])
+  @@map("ledger")
+}
+/////////////////////////////////////////////////////
+// POSTING RULES
+/////////////////////////////////////////////////////
+
+model PostingRule {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(255)
+  description String?
+  condition   String   @db.Text
+  action      String   @db.Text
+  priority    Int      @default(0)
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@map("posting_rules")
+}
+
+/////////////////////////////////////////////////////
+// INVENTORY
+/////////////////////////////////////////////////////
+
+model InventoryItem {
+  id            String   @id @default(uuid())
+  itemCode      String   @unique
+  itemName      String
+  description   String?
+  category      String
+  unitOfMeasure String
+  quantity      Float    @default(0)
+  unitPrice     Float
+  reorderLevel  Float    @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("inventory_items")
+}

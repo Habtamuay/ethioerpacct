@@ -1,0 +1,182 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String         @id @default(uuid())
+  email     String         @unique
+  name      String?
+  password  String
+  role      UserRole       @default(USER)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  accounts  Account[]
+  journals  JournalEntry[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  ACCOUNTANT
+  USER
+}
+
+model Account {
+  id           String        @id @default(uuid())
+  code         String        @unique
+  name         String
+  type         AccountType
+  description  String?
+  balance      Float         @default(0)
+  parentId     String?
+  parent       Account?      @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children     Account[]     @relation("AccountHierarchy")
+  userId       String
+  user         User          @relation(fields: [userId], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  transactions JournalLine[]
+
+  @@map("accounts")
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+model JournalEntry {
+  id          String        @id @default(uuid())
+  entryNumber String        @unique
+  date        DateTime      @default(now())
+  description String
+  userId      String
+  user        User          @relation(fields: [userId], references: [id])
+  lines       JournalLine[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id             String       @id @default(uuid())
+  journalEntryId String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id])
+  accountId      String
+  account        Account      @relation(fields: [accountId], references: [id])
+  debit          Float        @default(0)
+  credit         Float        @default(0)
+  description    String?
+
+  @@map("journal_lines")
+}
+// INVENTORY MODELS
+model InventoryItem {
+  id            String        @id @default(uuid())
+  itemCode      String        @unique
+  itemName      String
+  description   String?
+  category      String
+  unitOfMeasure String        // PCS, KG, L, etc.
+  quantity      Float         @default(0)
+  unitPrice     Float
+  reorderLevel  Float         @default(0)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  
+  // Relationships
+  salesLines    SalesLine[]
+  purchaseLines PurchaseLine[]
+  
+  @@map("inventory_items")
+}
+
+// SALES MODELS
+model SalesInvoice {
+  id            String       @id @default(uuid())
+  invoiceNumber String       @unique
+  date          DateTime     @default(now())
+  customerName  String
+  customerTin   String?      // Tax Identification Number
+  totalAmount   Float
+  taxAmount     Float        @default(0)
+  status        InvoiceStatus @default(DRAFT)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  lines         SalesLine[]
+  
+  @@map("sales_invoices")
+}
+
+model SalesLine {
+  id             String       @id @default(uuid())
+  salesInvoiceId String
+  salesInvoice   SalesInvoice @relation(fields: [salesInvoiceId], references: [id], onDelete: Cascade)
+  inventoryItemId String
+  inventoryItem  InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  quantity       Float
+  unitPrice      Float
+  total          Float         // quantity * unitPrice
+  createdAt      DateTime     @default(now())
+  
+  @@map("sales_lines")
+}
+
+// PURCHASE MODELS
+model PurchaseBill {
+  id            String       @id @default(uuid())
+  billNumber    String       @unique
+  date          DateTime     @default(now())
+  supplierName  String
+  supplierTin   String?      // Tax Identification Number
+  totalAmount   Float
+  taxAmount     Float        @default(0)
+  status        BillStatus   @default(DRAFT)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  lines         PurchaseLine[]
+  
+  @@map("purchase_bills")
+}
+
+model PurchaseLine {
+  id             String       @id @default(uuid())
+  purchaseBillId String
+  purchaseBill   PurchaseBill @relation(fields: [purchaseBillId], references: [id], onDelete: Cascade)
+  inventoryItemId String
+  inventoryItem  InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  quantity       Float
+  unitPrice      Float
+  total          Float         // quantity * unitPrice
+  createdAt      DateTime     @default(now())
+  
+  @@map("purchase_lines")
+}
+
+// ENUMS
+enum InvoiceStatus {
+  DRAFT
+  POSTED
+  PAID
+  CANCELLED
+}
+
+enum BillStatus {
+  DRAFT
+  POSTED
+  PAID
+  CANCELLED
+}
